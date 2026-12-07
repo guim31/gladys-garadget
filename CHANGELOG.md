@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
 ### Added
 
 - Garadget garage door controllers in Gladys, through the Particle cloud: one
@@ -27,4 +29,5 @@ the notes of the version's GitHub Release.
   Open and Close buttons with a confirmation.
 - Texts and documentation in English, French, German and Spanish.
 
-[Unreleased]: https://github.com/guim31/gladys-garadget/commits/main
+[Unreleased]: https://github.com/guim31/gladys-garadget/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-garadget/releases/tag/v1.0.0
