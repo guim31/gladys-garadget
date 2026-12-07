@@ -26,7 +26,7 @@ A scene trigger, a scene action and a dashboard widget come with it (Gladys
    `https://github.com/guim31/gladys-garadget`.
 2. Fill in **either** a Particle access token (recommended, required if your
    account uses two-step verification: create one with
-   `particle token create`), **or** the email and password of your Garadget
+   `particle token create --never-expires`), **or** the email and password of your Garadget
    app account (the Garadget app creates a Particle account).
 3. Optional: **Doors to show**, names or Particle ids separated by commas
    (empty: every Garadget of the account). **Test the connection** lists them.

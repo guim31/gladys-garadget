@@ -29,7 +29,7 @@ Dazu kommen ein Szenenauslöser, eine Szenenaktion und ein Dashboard-Widget
    Adresse `https://github.com/guim31/gladys-garadget`.
 2. Gib **entweder** ein Particle-Zugriffstoken ein (empfohlen, nötig, wenn dein
    Konto die Zwei-Faktor-Anmeldung nutzt: erstelle es mit
-   `particle token create`), **oder** die E-Mail und das Passwort deines
+   `particle token create --never-expires`), **oder** die E-Mail und das Passwort deines
    Kontos der Garadget-App (die App erstellt ein Particle-Konto).
 3. Optional: **Anzuzeigende Tore**, Namen oder Particle-IDs durch Kommas
    getrennt (leer: alle Garadget des Kontos). **Verbindung testen** listet sie

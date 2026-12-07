@@ -177,10 +177,10 @@ export const MESSAGES = {
 
 /** Report of the "Test the connection" action: one line per door. */
 export const REPORT = {
-  en: { found: (n) => `${n} Garadget found:`, offline: 'offline' },
-  fr: { found: (n) => `${n} Garadget trouvé(s) :`, offline: 'hors ligne' },
-  de: { found: (n) => `${n} Garadget gefunden:`, offline: 'offline' },
-  es: { found: (n) => `${n} Garadget encontrado(s):`, offline: 'sin conexión' },
+  en: { found: (n) => `${n} Garadget found:`, offline: 'offline', colon: ': ' },
+  fr: { found: (n) => `${n} Garadget trouvé(s) :`, offline: 'hors ligne', colon: ' : ' },
+  de: { found: (n) => `${n} Garadget gefunden:`, offline: 'offline', colon: ': ' },
+  es: { found: (n) => `${n} Garadget encontrado(s):`, offline: 'sin conexión', colon: ': ' },
 };
 
 /** Widget texts. */

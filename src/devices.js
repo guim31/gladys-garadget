@@ -108,7 +108,9 @@ export function valuesOf(door, now, language) {
   const values = new Map();
   values.set('online', door.online ? 1 : 0);
   if (!door.online) {
-    // The last door state stays: an offline controller says nothing new.
+    // The opening sensor keeps its last value (an offline controller says
+    // nothing new about the door); the state text says it is offline.
+    values.set('state', { text: (STATES[language] ?? STATES.fr).offline });
     return values;
   }
   if (door.status) {

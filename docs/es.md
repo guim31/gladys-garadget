@@ -30,7 +30,7 @@ Incluye un disparador de escena, una acción de escena y un widget del panel
    `https://github.com/guim31/gladys-garadget`.
 2. Introduzca **o bien** un token de acceso de Particle (recomendado,
    obligatorio si su cuenta usa la verificación en dos pasos: créelo con
-   `particle token create`), **o bien** el correo y la contraseña de su cuenta
+   `particle token create --never-expires`), **o bien** el correo y la contraseña de su cuenta
    de la aplicación Garadget (la aplicación crea una cuenta Particle).
 3. Opcional: **Puertas que mostrar**, nombres o identificadores Particle
    separados por comas (vacío: todos los Garadget de la cuenta). **Probar la

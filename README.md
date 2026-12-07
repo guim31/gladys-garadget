@@ -25,7 +25,7 @@ Particle cloud they connect to.
 
 - Gladys Assistant 5.1 or later.
 - A Garadget set up with the Garadget app, and either a Particle access token
-  (`particle token create`, required with two-step verification) or the email
+  (`particle token create --never-expires`, required with two-step verification) or the email
   and password of the Garadget app account.
 - Internet access from Gladys: the integration only talks to
   `https://api.particle.io`.

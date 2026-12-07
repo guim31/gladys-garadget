@@ -48,7 +48,11 @@ test('only the doors added to Gladys are read, and everything is published on cr
   assert.equal(state(world, IDS.garage, 'state'), 'Fermée');
   assert.equal(state(world, IDS.garage, 'reflection'), 95);
   assert.equal(state(world, IDS.garage, 'signal'), 3);
-  assert.equal(state(world, IDS.garage, 'time_in_state'), 239);
+  assert.equal(
+    state(world, IDS.garage, 'time_in_state'),
+    180,
+    'the firmware says 3h past 119 minutes',
+  );
   assert.equal(state(world, IDS.garage, 'online'), 1);
   // Open door: 0.
   assert.equal(state(world, IDS.barn, 'door'), 0);
@@ -60,8 +64,7 @@ test('only the doors added to Gladys are read, and everything is published on cr
 test('the container reads the doors on its own timer, without onPoll', async () => {
   const world = await createWorld();
   await createAll(world);
-  world.cloud.device(IDS.garage).doorStatus =
-    'status=opening|time=3s|sensor=40|base=1200|signal=-61';
+  world.cloud.setDoor(IDS.garage, 'opening', { ago: 3000, sensor: 40 });
   world.advance(30_000);
   await world.app.runCycle();
   assert.equal(state(world, IDS.garage, 'door'), 0);
@@ -106,7 +109,7 @@ test('a normal cycle writes nothing at the info level', async () => {
   const world = await createWorld();
   await createAll(world);
   const before = world.logger.lines.length;
-  world.cloud.device(IDS.garage).doorStatus = 'status=open|time=5s|sensor=4|base=1200|signal=-55';
+  world.cloud.setDoor(IDS.garage, 'open', { ago: 5000, sensor: 4, signal: -55 });
   world.advance(30_000);
   await world.app.runCycle();
   world.advance(30_000);
@@ -245,7 +248,8 @@ test('the action "Test the connection" lists the doors, and fails in red on a ba
   await createAll(world);
   const ack = await world.gladys.fake.action('test_connection', {});
   assert.equal(ack.success, true);
-  assert.match(ack.data.fr ?? ack.data.message?.fr ?? JSON.stringify(ack.data), /2 Garadget/);
+  assert.match(ack.data.message.fr, /^2 Garadget trouvé\(s\) :\nGarage \(\w+\) : Fermée/);
+  assert.match(ack.data.message.en, /Barn \(\w+\): Open/);
   assert.match(JSON.stringify(ack.data), new RegExp(IDS.barn));
 
   const bad = await createWorld({ config: { access_token: 'wrong' } });
@@ -282,10 +286,10 @@ test('door_open_too_long fires once per milestone and opening, not for a past op
     [5, 10],
   );
   // Closed, then open again: the milestones start over.
-  world.cloud.device(IDS.barn).doorStatus = 'status=closed|time=2s|sensor=90|signal=-78';
+  world.cloud.setDoor(IDS.barn, 'closed', { ago: 2000, sensor: 90 });
   world.advance(30_000);
   await world.app.runCycle();
-  world.cloud.device(IDS.barn).doorStatus = 'status=open|time=1s|sensor=3|signal=-78';
+  world.cloud.setDoor(IDS.barn, 'open', { ago: 1000, sensor: 3 });
   world.advance(30_000);
   await world.app.runCycle();
   world.advance(5 * 60_000);
@@ -299,7 +303,7 @@ test('door_open_too_long fires once per milestone and opening, not for a past op
 
 test('a door already open for hours at start fires no burst', async () => {
   const world = await createWorld();
-  world.cloud.device(IDS.garage).doorStatus = 'status=open|time=3h|sensor=2|signal=-60';
+  world.cloud.setDoor(IDS.garage, 'open', { ago: 3 * 3600_000, sensor: 2 });
   await createAll(world);
   world.advance(30_000);
   await world.app.runCycle();

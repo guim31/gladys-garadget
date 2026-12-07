@@ -30,7 +30,7 @@ l'accompagnent (Gladys 5.1 ou plus récent).
    adresse `https://github.com/guim31/gladys-garadget`.
 2. Saisissez **soit** un jeton d'accès Particle (conseillé, obligatoire si
    votre compte utilise la double authentification : créez-le avec
-   `particle token create`), **soit** l'e-mail et le mot de passe de votre
+   `particle token create --never-expires`), **soit** l'e-mail et le mot de passe de votre
    compte de l'application Garadget (l'application crée un compte Particle).
 3. Facultatif : **Portes à afficher**, noms ou identifiants Particle séparés
    par des virgules (vide : tous les Garadget du compte). **Tester la

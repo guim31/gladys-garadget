@@ -31,7 +31,26 @@ export const IDS = {
 
 const GARADGET_VARIABLES = { doorStatus: 'string', doorConfig: 'string', netConfig: 'string' };
 
-export function createFakeParticle({ mfa = false } = {}) {
+/** The firmware's compact time (c_config::f_formatTime): 0-119s, 2-119m, 2-47h, 2+d. */
+export function formatTime(ms) {
+  let n = Math.floor(ms / 1000);
+  let unit = 's';
+  if (n >= 120) {
+    [n, unit] = [Math.floor(n / 60), 'm'];
+    if (n >= 120) {
+      [n, unit] = [Math.floor(n / 60), 'h'];
+      if (n >= 48) [n, unit] = [Math.floor(n / 24), 'd'];
+    }
+  }
+  return `${n}${unit}`;
+}
+
+/**
+ * @param {object} [options]
+ * @param {boolean} [options.mfa] the account uses two-step verification
+ * @param {() => number} [options.now] the clock of the controllers
+ */
+export function createFakeParticle({ mfa = false, now = Date.now } = {}) {
   const state = {
     devices: [
       {
@@ -40,8 +59,14 @@ export function createFakeParticle({ mfa = false } = {}) {
         online: true,
         variables: GARADGET_VARIABLES,
         functions: ['setState', 'setConfig'],
-        // Real format of the current firmware, with `base`.
-        doorStatus: 'status=closed|time=239m|sensor=95|base=1214|signal=-61',
+        // Current firmware: doorStatus carries `base`.
+        door: {
+          status: 'closed',
+          since: now() - 239 * 60_000,
+          sensor: 95,
+          base: 1214,
+          signal: -61,
+        },
       },
       {
         id: IDS.barn,
@@ -50,7 +75,7 @@ export function createFakeParticle({ mfa = false } = {}) {
         variables: GARADGET_VARIABLES,
         functions: ['setState', 'setConfig'],
         // Older firmware, without `base`.
-        doorStatus: 'status=open|time=12s|sensor=3|signal=-78',
+        door: { status: 'open', since: now() - 12_000, sensor: 3, signal: -78 },
       },
       {
         // Another Particle device of the account: not a Garadget.
@@ -75,6 +100,16 @@ export function createFakeParticle({ mfa = false } = {}) {
       status,
       headers: { 'content-type': 'application/json', ...headers },
     });
+
+  // status=%s|time=%s|sensor=%u|base=%u|signal=%d (src/nodes/node-particle.cpp)
+  const doorStatus = (door) =>
+    [
+      `status=${door.status}`,
+      `time=${formatTime(now() - door.since)}`,
+      `sensor=${door.sensor}`,
+      ...(door.base === undefined ? [] : [`base=${door.base}`]),
+      `signal=${door.signal}`,
+    ].join('|');
 
   async function handle(request) {
     const url = new URL(request.url);
@@ -158,12 +193,13 @@ export function createFakeParticle({ mfa = false } = {}) {
       return json(404, { ok: false, error: 'Device is not connected' });
     }
     if (method === 'GET') {
-      if (!(match[2] in device.variables) || device[match[2]] === undefined) {
+      const value = match[2] === 'doorStatus' && device.door ? doorStatus(device.door) : undefined;
+      if (!(match[2] in device.variables) || value === undefined) {
         return json(400, { ok: false, error: 'Variable not found' });
       }
       return json(200, {
         name: match[2],
-        result: device[match[2]],
+        result: value,
         coreInfo: {
           name: device.name,
           deviceID: device.id,
@@ -192,6 +228,13 @@ export function createFakeParticle({ mfa = false } = {}) {
     state,
     handle,
     device: (id) => state.devices.find((d) => d.id === id),
+    /** The door changes state now (or `ago` ms before), as the controller would see it. */
+    setDoor(id, status, { ago = 0, ...rest } = {}) {
+      const device = state.devices.find((d) => d.id === id);
+      Object.assign(device.door, { status, since: now() - ago }, rest);
+    },
+    /** The raw `doorStatus` the controller sends, for one reading. */
+    doorStatus: (id) => doorStatus(state.devices.find((d) => d.id === id).door),
     /** A `fetch` for the client: a Request through `handle`. */
     fetch: (url, init) => handle(new Request(url, init)),
   };

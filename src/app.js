@@ -58,20 +58,30 @@ export class GaradgetApp {
     this.statusKey = undefined;
     this.timer = undefined;
     this.cycle = undefined;
+    this.login = undefined;
+    /** Bumped by every start: an answer of an older generation changes nothing. */
+    this.generation = 0;
   }
 
   // --- lifecycle -------------------------------------------------------------
 
   async start(rawConfig) {
     this.stop();
+    this.generation += 1;
+    const generation = this.generation;
+    // A cycle of the previous configuration finishes first: its errors
+    // (an old token refused) must not pause the new one.
+    await this.cycle?.catch(() => {});
     this.config = normalizeConfig(rawConfig ?? (await this.gladys.getConfig()));
     this.token = undefined;
+    this.login = undefined;
     this.pausedUntil = 0;
     this.problem = undefined;
     await this.refreshAccount();
     await this.publishDiscovered();
     await this.runCycle();
-    if (this.timers) {
+    if (this.timers && generation === this.generation) {
+      this.stop();
       this.timer = this.timers.setInterval(() => {
         this.runCycle().catch((err) =>
           this.logger.warn(`Reading the doors failed: ${err.message}`),
@@ -94,8 +104,17 @@ export class GaradgetApp {
       return this.config.accessToken;
     }
     if (!this.token) {
-      this.token = await this.particle.login(this.config.username, this.config.password);
-      this.logger.info('Signed in to the Particle cloud');
+      // One sign-in at a time: a cycle and a command never sign in twice.
+      this.login ??= this.particle.login(this.config.username, this.config.password).finally(() => {
+        this.login = undefined;
+      });
+      const generation = this.generation;
+      const token = await this.login;
+      if (generation === this.generation) {
+        if (!this.token) this.logger.info('Signed in to the Particle cloud');
+        this.token = token;
+      }
+      return token;
     }
     return this.token;
   }
@@ -136,10 +155,16 @@ export class GaradgetApp {
     this.problem = undefined;
   }
 
-  /** Handles an error that stops the whole cycle; true when it did. */
-  handleServiceError(err) {
+  /**
+   * Handles an error that stops the whole cycle; true when it did. An error
+   * of an older generation (configuration changed meanwhile) changes nothing.
+   */
+  handleServiceError(err, generation = this.generation) {
     if (!(err instanceof ParticleError)) {
       throw err;
+    }
+    if (generation !== this.generation) {
+      return true;
     }
     switch (err.kind) {
       case 'auth':
@@ -198,8 +223,12 @@ export class GaradgetApp {
       await this.publishStatus();
       return false;
     }
+    const generation = this.generation;
     try {
       const devices = await this.withToken((token) => this.particle.listDevices(token));
+      if (generation !== this.generation) {
+        return false;
+      }
       // A device whose variables are listed and lack `doorStatus` is not a
       // Garadget; an offline one may list none: kept.
       const wanted = this.config.doors;
@@ -221,7 +250,7 @@ export class GaradgetApp {
       }
       return true;
     } catch (err) {
-      this.handleServiceError(err);
+      this.handleServiceError(err, generation);
       return false;
     } finally {
       await this.publishStatus();
@@ -237,9 +266,11 @@ export class GaradgetApp {
 
   /** Particle ids of the doors added to Gladys. */
   createdDoorIds() {
+    // A door the doors filter or the account no longer lists is not read.
+    const listed = new Set(this.account.map((device) => device.id));
     return (this.gladys.devices ?? [])
       .map((device) => particleIdOf(this.gladys, device.external_id))
-      .filter(Boolean);
+      .filter((id) => id && (this.accountReadAt === undefined || listed.has(id)));
   }
 
   // --- reading the doors -----------------------------------------------------
@@ -303,10 +334,14 @@ export class GaradgetApp {
     const now = this.now();
     const before = `${door.online}:${door.status}`;
     door.readAt = now;
+    const generation = this.generation;
     try {
       const result = await this.withToken((token) =>
         this.particle.getVariable(token, id, 'doorStatus'),
       );
+      if (generation !== this.generation) {
+        return false;
+      }
       this.noteRecovered();
       const reading = parseDoorStatus(result);
       if (door.seen && !door.online) {
@@ -316,7 +351,9 @@ export class GaradgetApp {
       door.notGaradget = false;
       this.track(door, reading, now);
     } catch (err) {
-      if (this.handleServiceError(err)) {
+      // 403 on one door (a controller moved to another account): that door
+      // only, never the whole integration.
+      if (err?.kind !== 'forbidden' && this.handleServiceError(err, generation)) {
         return false;
       }
       if (err.kind === 'not_garadget') {
@@ -348,17 +385,20 @@ export class GaradgetApp {
     const first = door.status === undefined;
     const estimate = reading.time ? now - reading.time.seconds * 1000 : now;
     const step = reading.time?.step ?? 1;
+    let missed = false;
     if (reading.status !== door.status) {
       if (!first) {
         this.logger.debug(`${door.name}: ${door.status} -> ${reading.status}`);
       }
       door.status = reading.status;
       [door.changedAt, door.precision] = [estimate, step];
-    } else if (
-      step < door.precision ||
-      Math.abs(estimate - door.changedAt) > 2 * step * 1000 + 60_000
-    ) {
-      // A finer unit, or a round trip between two reads (closed, open, closed).
+    } else if (estimate - door.changedAt > 2 * step * 1000 + 60_000) {
+      // The same status, but a later change: a round trip happened between two
+      // reads (open, closed, open again). A new opening for the trigger.
+      [door.changedAt, door.precision] = [estimate, step];
+      missed = true;
+    } else if (step < door.precision) {
+      // A finer unit: a better estimate of the same change.
       [door.changedAt, door.precision] = [estimate, step];
     }
 
@@ -367,10 +407,14 @@ export class GaradgetApp {
       door.fired.clear();
       return;
     }
+    if (missed) {
+      door.openSince = undefined;
+      door.fired.clear();
+    }
     if (door.openSince === undefined) {
       door.openSince = door.changedAt;
-      if (first) {
-        // Open before the integration started: no burst of past milestones.
+      if (first || missed) {
+        // Open before the integration saw it: no burst of past milestones.
         for (const minutes of OPEN_MILESTONES) {
           if (now - door.openSince >= minutes * 60_000) door.fired.add(minutes);
         }
@@ -466,8 +510,17 @@ export class GaradgetApp {
     if (!id) {
       throw new ActionFailure(MESSAGES.unknownDoor);
     }
+    if (!credentialsOf(this.config)) {
+      throw new ActionFailure(STATUS.noCredentials);
+    }
+    if (this.now() < this.pausedUntil) {
+      // Credentials refused or rate limited: no request (a refused password
+      // retried at each click would get the IP blocked by Particle).
+      throw new ActionFailure(STATUS[this.problem] ?? STATUS.unreachable);
+    }
     const door = this.doorOf(id);
     this.logger.info(`Command ${command} for ${door.name} (${origin})`);
+    const generation = this.generation;
     try {
       await this.withToken((token) =>
         this.particle.callFunction(token, id, 'setState', COMMANDS[command]),
@@ -479,6 +532,15 @@ export class GaradgetApp {
       }
       if (err instanceof ParticleError && err.kind === 'refused') {
         throw new ActionFailure(MESSAGES.refused);
+      }
+      if (
+        err instanceof ParticleError &&
+        ['auth', 'mfa', 'rate_limited'].includes(err.kind) &&
+        generation === this.generation
+      ) {
+        this.handleServiceError(err, generation);
+        await this.publishStatus();
+        throw new ActionFailure(STATUS[this.problem]);
       }
       throw new ActionFailure(MESSAGES.failed);
     }
@@ -498,6 +560,10 @@ export class GaradgetApp {
     if (!credentialsOf(this.config)) {
       throw new ActionFailure(STATUS.noCredentials);
     }
+    if (this.problem === 'rateLimited' && this.now() < this.pausedUntil) {
+      throw new ActionFailure(STATUS.rateLimited);
+    }
+    // The user asks for a new try: a refused sign-in is tried once more.
     this.pausedUntil = 0;
     this.problem = undefined;
     const ok = await this.refreshAccount();
@@ -517,7 +583,7 @@ export class GaradgetApp {
             ? STATES[language][door.status]
             : ''
           : report.offline;
-        return `${device.name} (${device.id})${state ? ` : ${state}` : ''}`;
+        return `${device.name} (${device.id})${state ? `${report.colon}${state}` : ''}`;
       });
       out[language] = [report.found(this.account.length), ...lines].join('\n').slice(0, 1000);
     }
@@ -533,12 +599,14 @@ export function registerHandlers(gladys, options = {}) {
   const app = new GaradgetApp(gladys, options);
   const log = app.logger;
 
-  const restart = async (rawConfig) => {
-    try {
-      await app.start(rawConfig);
-    } catch (err) {
-      log.error(`Start failed: ${err.message}`);
-    }
+  // Starts run one after the other: a reconnection and a configuration
+  // update arriving together never leave two timers.
+  let chain = Promise.resolve();
+  const restart = (rawConfig) => {
+    chain = chain
+      .then(() => app.start(rawConfig))
+      .catch((err) => log.error(`Start failed: ${err.message}`));
+    return chain;
   };
 
   gladys.on('connected', async () => {

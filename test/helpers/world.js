@@ -39,9 +39,9 @@ export async function createWorld({
   connect = true,
   particle,
 } = {}) {
-  const cloud = createFakeParticle(particle);
-  const gladys = createFakeGladys({ config });
   const clock = { t: START };
+  const cloud = createFakeParticle({ now: () => clock.t, ...particle });
+  const gladys = createFakeGladys({ config });
   const logger = createLogger();
   const app = registerHandlers(gladys, {
     fetch: cloud.fetch,
