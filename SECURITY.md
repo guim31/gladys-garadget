@@ -30,6 +30,13 @@ Gladys before reporting a problem.
 
 In scope: the code of this repository and the Docker image it publishes.
 
+The integration stores nothing in `/data`. The Particle access token, or the
+email and password of the account, live in the Gladys configuration (secret
+fields) and only travel to `https://api.particle.io`, over HTTPS, the token in
+the `Authorization` header. A session token obtained with the password is kept
+in memory only. The integration opens no port and talks to nothing else.
+Commands that open or close a door are refused until the user allows them.
+
 Out of scope: Gladys Assistant itself (see its
 [security policy](https://github.com/GladysAssistant/Gladys/security/policy)),
-and the third-party services and devices the integration talks to.
+the Particle cloud, the Garadget firmware and the devices themselves.

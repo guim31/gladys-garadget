@@ -1,45 +1,57 @@
 // -----------------------------------------------------------------------------
-// Integration configuration.
-//
-// The configuration is filled in by the user in Gladys, from the `config_schema`
-// declared in `gladys-assistant-integration.json`. The SDK fetches it for you
-// (`gladys.getConfig()`) and notifies you of every change through
-// `gladys.onConfigUpdated()`.
-//
-// This module only provides defaults and normalizes the received object, so the
-// rest of the code never has to deal with `undefined`.
+// Configuration: DEFAULT_CONFIG mirrors the manifest defaults
+// (test/manifest.test.js keeps them in sync), normalizeConfig never throws.
 // -----------------------------------------------------------------------------
 
-// Defaults: they MUST stay consistent with the `default` values declared in the
-// `config_schema` of the manifest.
+export const LANGUAGES = ['en', 'fr', 'de', 'es'];
+
+export const POLL_INTERVAL = { min: 15, max: 3600 };
+
 export const DEFAULT_CONFIG = {
-  latitude: 48.8566, // Paris
-  longitude: 2.3522,
-  unit: 'celsius', // 'celsius' | 'fahrenheit'
-  // Seconds between two reads of the polled sensors. Gladys polls at most once
-  // a minute: slower intervals are applied by skipping polls (see
-  // createPoller in src/devices/index.js).
-  poll_frequency: 300,
-  // Reserved key (NOT in config_schema): because the manifest declares both
-  // 'local' and 'cloud' in its `transports` field, Gladys shows a standard
-  // "Prefer the local connection" toggle and sends the user's choice here.
-  // Read-only for the integration; defaults to true.
-  GLADYS_PREFER_LOCAL: true,
+  access_token: '',
+  username: '',
+  password: '',
+  doors: '',
+  poll_interval: 30,
+  allow_commands: false,
+  language: 'fr',
 };
 
+const text = (value) => (typeof value === 'string' ? value.trim() : '');
+
 /**
- * Merge the user config with the defaults.
- * @param {Record<string, unknown>} raw config returned by the SDK
+ * @returns {{ accessToken: string, username: string, password: string,
+ *   doors: string[], pollIntervalMs: number, allowCommands: boolean, language: string }}
  */
 export function normalizeConfig(raw = {}) {
+  const config = { ...DEFAULT_CONFIG, ...(raw ?? {}) };
+  let seconds = Number(config.poll_interval);
+  if (!Number.isFinite(seconds)) {
+    seconds = DEFAULT_CONFIG.poll_interval;
+  }
+  seconds = Math.min(POLL_INTERVAL.max, Math.max(POLL_INTERVAL.min, Math.round(seconds)));
   return {
-    ...DEFAULT_CONFIG,
-    ...raw,
-    // Force the types: config may arrive as strings from a form.
-    latitude: Number(raw.latitude ?? DEFAULT_CONFIG.latitude),
-    longitude: Number(raw.longitude ?? DEFAULT_CONFIG.longitude),
-    poll_frequency: Number(raw.poll_frequency ?? DEFAULT_CONFIG.poll_frequency),
-    // The preference is a boolean; anything but an explicit false means true.
-    GLADYS_PREFER_LOCAL: raw.GLADYS_PREFER_LOCAL !== false,
+    accessToken: text(config.access_token),
+    username: text(config.username),
+    // A password may begin or end with a space: kept as typed.
+    password: typeof config.password === 'string' ? config.password : '',
+    doors: text(config.doors)
+      .split(/[,;\n]/)
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean),
+    pollIntervalMs: seconds * 1000,
+    allowCommands: config.allow_commands === true || config.allow_commands === 'true',
+    language: LANGUAGES.includes(config.language) ? config.language : DEFAULT_CONFIG.language,
   };
+}
+
+/** Which credentials the configuration holds: 'token', 'password' or undefined. */
+export function credentialsOf(config) {
+  if (config.accessToken) {
+    return 'token';
+  }
+  if (config.username && config.password) {
+    return 'password';
+  }
+  return undefined;
 }
