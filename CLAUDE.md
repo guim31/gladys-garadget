@@ -31,16 +31,19 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
+index.js                          SDK wiring only: registerHandlers, then connect()
+src/app.js                        the integration: account, discovery, read cycle, commands, trigger
+src/particle.js                   Particle cloud client (login, devices, variable, function), errors
+src/parse.js                      doorStatus parsing, Wi-Fi quality (pure)
+src/devices.js                    door -> Gladys device and values (pure), frozen feature keys
+src/widgets.js                    dashboard widget `garage_door`
+src/scenes.js                     scene action `door_command`
+src/i18n.js                       every text in en/fr/de/es, ActionFailure
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+gladys-assistant-integration.json manifest: config, action, trigger, scene action, widget
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys
+test/helpers/fakeParticle.js      fake Particle cloud (as `fetch`, or over HTTP for the Docker check)
+test/                             node --test, against the SDK's fake Gladys
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -259,3 +262,31 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## Garadget (Particle cloud)
+
+- API : `https://api.particle.io`, jeton en en-tête `Authorization: Bearer` (jamais dans l'URL). Connexion par
+  mot de passe : `POST /oauth/token`, Basic `particle:particle`, formulaire `grant_type=password` ; 400
+  `invalid_grant`, 403 `mfa_required` (compte en double authentification : jeton obligatoire). **Particle bloque
+  l'IP 30 min après 10 échecs** : un refus n'est jamais retenté avant un changement de configuration.
+- Codes documentés : 400 variable ou fonction absente (pas un Garadget), 401 jeton, 403 droits, **404 appareil
+  hors ligne**, 408 délai cloud, 429 (10 000 requêtes / 5 min / IP ; respecter `Retry-After`, sinon 5 min).
+- `GET /v1/devices` : tableau nu, champ `online` (`connected` est l'ancien nom) ; un appareil hors ligne peut
+  lister `variables: null`, donc gardé ; un appareil qui liste ses variables sans `doorStatus` est écarté.
+- `doorStatus` (firmware `src/nodes/node-particle.cpp`) : `status=%s|time=%s|sensor=%u|base=%u|signal=%d`
+  (`base` absent des vieux firmwares) ; statuts `open closed opening closing stopped` ; `time` = durée dans
+  l'état, `0-119s`, `2-119m`, `2-47h`, `2+d`. La « durée dans cet état » publiée est recalculée en minutes
+  depuis une date de changement estimée, affinée quand l'unité devient plus fine.
+- `setState` : paramètre de formulaire **`arg`** (Home Assistant envoie `command`, à ne pas copier), valeurs
+  `open`, `close` (le firmware accepte tout ce qui commence par `close`) ; `return_value` négatif = refusé ; 0 vaut
+  « transmis » (le firmware actuel ne renvoie 0 que pour un état inconnu, jamais envoyé).
+- `doorConfig` / `netConfig` ne sont pas lus : rien d'utile à Gladys, et `netConfig` contient IP, MAC et SSID.
+- MQTT local du firmware (`garadget/<nom>/status`, `/command`, `/config`, `/set-config`, `/LWT`) : documenté
+  comme alternative via l'intégration MQTT de Gladys, non implémenté ici.
+- Réflexion du capteur : `light-sensor/decimal` en %, car `light-sensor/integer` n'a pas d'icône dans le front.
+- Déclencheur `door_open_too_long` : paliers fixes (5 min à 4 h) en `select`, car les filtres de scène ne font
+  qu'égalité ; une fois par palier et par ouverture ; une porte déjà ouverte au démarrage ne rejoue pas les
+  paliers passés.
+- Commandes (boutons `button/push`, widget, action de scène) refusées tant que `allow_commands` est faux ;
+  jamais de `switch` pour la porte.
+- Développée sans le matériel ni compte Particle : testée contre `test/helpers/fakeParticle.js`.

@@ -1,177 +1,405 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Garadget",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Garadget garage door controllers through the Particle cloud: state, alerts, open and close.",
+    "fr": "Contrôleurs de porte de garage Garadget via le cloud Particle : état, alertes, ouverture.",
+    "de": "Garadget-Garagentor-Steuerungen über die Particle-Cloud: Zustand, Alarme, Öffnen, Schließen.",
+    "es": "Controladores de puerta de garaje Garadget por la nube Particle: estado, alertas, abrir, cerrar."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "docker_image": "ghcr.io/guim31/gladys-garadget:1.0.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-garadget/main/cover.png",
+  "categories": ["security"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Particle account",
+        "fr": "Compte Particle",
+        "de": "Particle-Konto",
+        "es": "Cuenta Particle"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Garadget controllers are reached through the Particle cloud. Enter an access token (recommended, required with two-step verification), or the email and password of your Garadget app account.",
+        "fr": "Les Garadget se pilotent via le cloud Particle. Saisissez un jeton d'accès (conseillé, obligatoire avec la double authentification), ou l'e-mail et le mot de passe de votre compte de l'application Garadget.",
+        "de": "Garadget-Steuerungen werden über die Particle-Cloud erreicht. Gib ein Zugriffstoken ein (empfohlen, nötig mit Zwei-Faktor-Anmeldung), oder die E-Mail und das Passwort deines Kontos der Garadget-App.",
+        "es": "Los Garadget se controlan a través de la nube Particle. Introduzca un token de acceso (recomendado, obligatorio con verificación en dos pasos), o el correo y la contraseña de su cuenta de la aplicación Garadget."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://docs.particle.io/reference/developer-tools/cli/#particle-token-create",
+          "label": {
+            "en": "Create an access token",
+            "fr": "Créer un jeton d'accès",
+            "de": "Zugriffstoken erstellen",
+            "es": "Crear un token de acceso"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "access_token",
+      "type": "secret",
+      "label": {
+        "en": "Particle access token",
+        "fr": "Jeton d'accès Particle",
+        "de": "Particle-Zugriffstoken",
+        "es": "Token de acceso de Particle"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "Used instead of the email and password when filled in.",
+        "fr": "Utilisé à la place de l'e-mail et du mot de passe s'il est rempli.",
+        "de": "Wird statt E-Mail und Passwort verwendet, wenn es ausgefüllt ist.",
+        "es": "Se usa en lugar del correo y la contraseña si se rellena."
+      },
+      "required": false
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "username",
+      "type": "string",
+      "label": {
+        "en": "Account email",
+        "fr": "E-mail du compte",
+        "de": "E-Mail des Kontos",
+        "es": "Correo de la cuenta"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "placeholder": {
+        "en": "e.g. me@example.com",
+        "fr": "ex. moi@example.com",
+        "de": "z. B. ich@example.com",
+        "es": "p. ej. yo@example.com"
+      },
+      "required": false
     },
     {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "en": "Account password",
+        "fr": "Mot de passe du compte",
+        "de": "Passwort des Kontos",
+        "es": "Contraseña de la cuenta"
+      },
+      "required": false
+    },
+    {
+      "key": "doors",
+      "type": "string",
+      "label": {
+        "en": "Doors to show",
+        "fr": "Portes à afficher",
+        "de": "Anzuzeigende Tore",
+        "es": "Puertas que mostrar"
+      },
+      "description": {
+        "en": "Names or Particle ids, separated by commas. Empty: every Garadget of the account. \"Test the connection\" lists them.",
+        "fr": "Noms ou identifiants Particle, séparés par des virgules. Vide : tous les Garadget du compte. « Tester la connexion » les liste.",
+        "de": "Namen oder Particle-IDs, durch Kommas getrennt. Leer: alle Garadget des Kontos. „Verbindung testen“ listet sie auf.",
+        "es": "Nombres o identificadores Particle, separados por comas. Vacío: todos los Garadget de la cuenta. «Probar la conexión» los muestra."
+      },
+      "placeholder": {
+        "en": "e.g. Garage, Barn",
+        "fr": "ex. Garage, Grange",
+        "de": "z. B. Garage, Scheune",
+        "es": "p. ej. Garaje, Granero"
+      },
+      "required": false
+    },
+    {
+      "key": "poll_interval",
+      "type": "number",
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
+      "description": {
+        "en": "How often each door is read, in seconds: one Particle request per door each time.",
+        "fr": "Fréquence de lecture de chaque porte, en secondes : une requête Particle par porte à chaque fois.",
+        "de": "Wie oft jedes Tor gelesen wird, in Sekunden: jedes Mal eine Particle-Anfrage pro Tor.",
+        "es": "Frecuencia de lectura de cada puerta, en segundos: una solicitud a Particle por puerta cada vez."
+      },
       "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
-    },
-    {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
-      "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
-      },
-      "required": false,
-      "default": 300,
-      "min": 60,
+      "default": 30,
+      "min": 15,
       "max": 3600
+    },
+    {
+      "key": "commands_section",
+      "type": "section",
+      "label": {
+        "en": "Commands",
+        "fr": "Commandes",
+        "de": "Befehle",
+        "es": "Comandos"
+      },
+      "description": {
+        "en": "A garage door can hurt someone or let someone in. Commands stay off until you allow them: the Open and Close buttons, the widget and the scene action are refused before.",
+        "fr": "Une porte de garage peut blesser ou laisser entrer. Les commandes restent coupées tant que vous ne les autorisez pas : boutons Ouvrir et Fermer, widget et action de scène sont refusés avant.",
+        "de": "Ein Garagentor kann jemanden verletzen oder hereinlassen. Befehle bleiben aus, bis du sie erlaubst: die Tasten Öffnen und Schließen, das Widget und die Szenenaktion werden vorher abgelehnt.",
+        "es": "Una puerta de garaje puede herir a alguien o dejarle entrar. Los comandos siguen desactivados hasta que usted los permita: los botones Abrir y Cerrar, el widget y la acción de escena se rechazan antes."
+      }
+    },
+    {
+      "key": "allow_commands",
+      "type": "boolean",
+      "label": {
+        "en": "Allow commands",
+        "fr": "Autoriser les commandes",
+        "de": "Befehle erlauben",
+        "es": "Permitir comandos"
+      },
+      "required": false,
+      "default": false
+    },
+    {
+      "key": "language",
+      "type": "select",
+      "label": {
+        "en": "Language of the names and messages",
+        "fr": "Langue des noms et des messages",
+        "de": "Sprache der Namen und Meldungen",
+        "es": "Idioma de los nombres y mensajes"
+      },
+      "description": {
+        "en": "Feature names are set when a door is added to Gladys.",
+        "fr": "Les noms des fonctionnalités sont fixés à l'ajout d'une porte dans Gladys.",
+        "de": "Die Namen der Funktionen werden beim Hinzufügen eines Tors zu Gladys festgelegt.",
+        "es": "Los nombres de las funciones se fijan al añadir una puerta a Gladys."
+      },
+      "required": false,
+      "default": "fr",
+      "options": [
+        {
+          "value": "en",
+          "label": { "en": "English", "fr": "Anglais", "de": "Englisch", "es": "Inglés" }
+        },
+        {
+          "value": "fr",
+          "label": { "en": "French", "fr": "Français", "de": "Französisch", "es": "Francés" }
+        },
+        {
+          "value": "de",
+          "label": { "en": "German", "fr": "Allemand", "de": "Deutsch", "es": "Alemán" }
+        },
+        {
+          "value": "es",
+          "label": { "en": "Spanish", "fr": "Espagnol", "de": "Spanisch", "es": "Español" }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "door_open_too_long",
+      "label": {
+        "en": "Garage door open too long",
+        "fr": "Porte de garage ouverte trop longtemps",
+        "de": "Garagentor zu lange offen",
+        "es": "Puerta de garaje abierta demasiado tiempo"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "Fires once per opening, when the door has been open (or stopped part way) for the chosen time.",
+        "fr": "Se déclenche une fois par ouverture, quand la porte est ouverte (ou arrêtée à mi-course) depuis la durée choisie.",
+        "de": "Löst einmal pro Öffnung aus, wenn das Tor seit der gewählten Zeit offen (oder auf halbem Weg gestoppt) ist.",
+        "es": "Se activa una vez por apertura, cuando la puerta lleva abierta (o detenida a medio camino) el tiempo elegido."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": { "en": "Door", "fr": "Porte", "de": "Tor", "es": "Puerta" }
         },
         {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "key": "minutes",
+          "type": "select",
+          "label": {
+            "en": "Open for",
+            "fr": "Ouverte depuis",
+            "de": "Offen seit",
+            "es": "Abierta desde hace"
+          },
+          "required": true,
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "5",
+              "label": { "en": "5 min", "fr": "5 min", "de": "5 Min.", "es": "5 min" }
+            },
+            {
+              "value": "10",
+              "label": { "en": "10 min", "fr": "10 min", "de": "10 Min.", "es": "10 min" }
+            },
+            {
+              "value": "15",
+              "label": { "en": "15 min", "fr": "15 min", "de": "15 Min.", "es": "15 min" }
+            },
+            {
+              "value": "30",
+              "label": { "en": "30 min", "fr": "30 min", "de": "30 Min.", "es": "30 min" }
+            },
+            {
+              "value": "60",
+              "label": { "en": "1 hour", "fr": "1 heure", "de": "1 Stunde", "es": "1 hora" }
+            },
+            {
+              "value": "120",
+              "label": { "en": "2 hours", "fr": "2 heures", "de": "2 Stunden", "es": "2 horas" }
+            },
+            {
+              "value": "240",
+              "label": { "en": "4 hours", "fr": "4 heures", "de": "4 Stunden", "es": "4 horas" }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "name",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": { "en": "Door", "fr": "Porte", "de": "Tor", "es": "Puerta" }
+        },
+        {
+          "key": "minutes",
+          "type": "number",
+          "label": {
+            "en": "Minutes open",
+            "fr": "Minutes d'ouverture",
+            "de": "Minuten offen",
+            "es": "Minutos abierta"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "door_command",
+      "label": {
+        "en": "Open or close a garage door",
+        "fr": "Ouvrir ou fermer une porte de garage",
+        "de": "Ein Garagentor öffnen oder schließen",
+        "es": "Abrir o cerrar una puerta de garaje"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Sends the command to the Garadget. Refused while \"Allow commands\" is off.",
+        "fr": "Envoie la commande au Garadget. Refusée tant que « Autoriser les commandes » est désactivé.",
+        "de": "Sendet den Befehl an das Garadget. Abgelehnt, solange „Befehle erlauben“ aus ist.",
+        "es": "Envía el comando al Garadget. Se rechaza mientras «Permitir comandos» esté desactivado."
+      },
+      "timeout_seconds": 30,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": { "en": "Door", "fr": "Porte", "de": "Tor", "es": "Puerta" },
           "required": true
+        },
+        {
+          "key": "command",
+          "type": "select",
+          "label": { "en": "Command", "fr": "Commande", "de": "Befehl", "es": "Comando" },
+          "required": true,
+          "default": "close",
+          "options": [
+            {
+              "value": "close",
+              "label": { "en": "Close", "fr": "Fermer", "de": "Schließen", "es": "Cerrar" }
+            },
+            {
+              "value": "open",
+              "label": { "en": "Open", "fr": "Ouvrir", "de": "Öffnen", "es": "Abrir" }
+            }
+          ]
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "sent",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Command sent",
+            "fr": "Commande envoyée",
+            "de": "Befehl gesendet",
+            "es": "Comando enviado"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "garage_door",
+      "label": {
+        "en": "Garage door",
+        "fr": "Porte de garage",
+        "de": "Garagentor",
+        "es": "Puerta de garaje"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "State of a Garadget door and since when, with Open and Close buttons.",
+        "fr": "État d'une porte Garadget et depuis quand, avec boutons Ouvrir et Fermer.",
+        "de": "Zustand eines Garadget-Tors und seit wann, mit Tasten Öffnen und Schließen.",
+        "es": "Estado de una puerta Garadget y desde cuándo, con botones Abrir y Cerrar."
+      },
+      "icon": "home",
+      "action_timeout_seconds": 30,
+      "settings": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": { "en": "Door", "fr": "Porte", "de": "Tor", "es": "Puerta" },
+          "required": true
+        },
+        {
+          "key": "show_details",
+          "type": "boolean",
+          "label": {
+            "en": "Show reflection and signal",
+            "fr": "Afficher réflexion et signal",
+            "de": "Reflexion und Signal zeigen",
+            "es": "Mostrar reflexión y señal"
+          },
+          "default": true
+        },
+        {
+          "key": "show_buttons",
+          "type": "boolean",
+          "label": {
+            "en": "Show Open and Close buttons",
+            "fr": "Afficher les boutons Ouvrir et Fermer",
+            "de": "Tasten Öffnen und Schließen zeigen",
+            "es": "Mostrar los botones Abrir y Cerrar"
+          },
+          "description": {
+            "en": "Only when commands are allowed in the configuration.",
+            "fr": "Seulement si les commandes sont autorisées dans la configuration.",
+            "de": "Nur wenn Befehle in der Konfiguration erlaubt sind.",
+            "es": "Solo si los comandos están permitidos en la configuración."
+          },
+          "default": true
+        }
+      ]
     }
   ]
 }
