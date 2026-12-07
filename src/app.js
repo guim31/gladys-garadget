@@ -91,6 +91,8 @@ export class GaradgetApp {
   }
 
   stop() {
+    // A start still running when Gladys disconnects must not arm its timer.
+    this.generation += 1;
     if (this.timer) {
       this.timers.clearInterval(this.timer);
       this.timer = undefined;
@@ -333,6 +335,7 @@ export class GaradgetApp {
     const door = this.doorOf(id);
     const now = this.now();
     const before = `${door.online}:${door.status}`;
+    const previousRead = door.readAt;
     door.readAt = now;
     const generation = this.generation;
     try {
@@ -349,7 +352,7 @@ export class GaradgetApp {
       }
       door.online = true;
       door.notGaradget = false;
-      this.track(door, reading, now);
+      this.track(door, reading, now, previousRead);
     } catch (err) {
       // 403 on one door (a controller moved to another account): that door
       // only, never the whole integration.
@@ -376,7 +379,7 @@ export class GaradgetApp {
   }
 
   /** Updates the tracked state from a reading; fires the scene triggers. */
-  track(door, reading, now) {
+  track(door, reading, now, previousRead) {
     if (reading.sensor !== undefined) door.sensor = reading.sensor;
     if (reading.signal !== undefined) door.signal = reading.signal;
     if (!reading.status) {
@@ -392,6 +395,9 @@ export class GaradgetApp {
       }
       door.status = reading.status;
       [door.changedAt, door.precision] = [estimate, step];
+      // Changed before the previous attempt (the door was offline, or the
+      // integration paused): seen late, like at start.
+      missed = previousRead !== undefined && estimate < previousRead;
     } else if (estimate - door.changedAt > 2 * step * 1000 + 60_000) {
       // The same status, but a later change: a round trip happened between two
       // reads (open, closed, open again). A new opening for the trigger.

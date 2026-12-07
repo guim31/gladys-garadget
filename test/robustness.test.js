@@ -147,3 +147,24 @@ test('an offline door: the state text says so, the opening sensor keeps its valu
   );
   assert.equal(world.gladys.fake.lastState(featureId(world.gladys, IDS.garage, 'door')), 1);
 });
+
+test('an opening seen late (door offline meanwhile) fires no burst', async () => {
+  const world = await createWorld();
+  await createAll(world);
+  const garage = () =>
+    world.gladys.fake.sceneEvents
+      .filter((e) => e.data.device === deviceId(world.gladys, IDS.garage))
+      .map((e) => e.data.minutes);
+  world.cloud.device(IDS.garage).online = false;
+  for (let i = 0; i < 4; i += 1) {
+    world.advance(15 * 60_000);
+    await world.app.runCycle();
+  }
+  world.cloud.device(IDS.garage).online = true;
+  world.cloud.setDoor(IDS.garage, 'open', { ago: 45 * 60_000 });
+  await world.app.runCycle();
+  assert.deepEqual(garage(), []);
+  world.advance(16 * 60_000);
+  await world.app.runCycle();
+  assert.deepEqual(garage(), [60]);
+});
